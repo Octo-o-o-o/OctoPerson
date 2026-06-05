@@ -43,7 +43,7 @@ import {
   deepScanAndRedactText,
   isExcludedSourcePath,
 } from "@octoperson/redaction";
-import { renderReviewPanel } from "@octoperson/review-ui";
+import { renderReviewPanel, summarizeReviewQueue } from "@octoperson/review-ui";
 
 export interface WorkDirPaths {
   outDir: string;
@@ -528,17 +528,69 @@ export async function runReport(
   outDir: string,
 ): Promise<Record<string, unknown>> {
   const p = paths(outDir);
+  const cards = await readJson<WorkflowCard[]>(p.cards, []);
+  const reviewedCards = await readJson<WorkflowCard[]>(p.reviewedCards, []);
+  const claude = await readFile(
+    join(outDir, "CLAUDE.generated.md"),
+    "utf8",
+  ).catch(() => renderCardsMarkdown(reviewedCards, "claude"));
+  const codex = await readFile(
+    join(outDir, "AGENTS.generated.md"),
+    "utf8",
+  ).catch(() => renderCardsMarkdown(reviewedCards, "codex"));
+  const reviewSummary = summarizeReviewQueue(reviewedCards);
   const report = {
     events: (await readJson<Event[]>(p.events, [])).length,
     episodes: (await readJson<Episode[]>(p.episodes, [])).length,
-    cards: (await readJson<WorkflowCard[]>(p.cards, [])).length,
-    reviewedCards: (await readJson<WorkflowCard[]>(p.reviewedCards, [])).length,
-    budget: compileContextBudget(
-      await readJson<WorkflowCard[]>(p.reviewedCards, []),
-    ),
+    cards: cards.length,
+    reviewedCards: reviewedCards.length,
+    review: reviewSummary,
+    targetMarkdown: {
+      claude: {
+        cards: reviewSummary.exportable.claude,
+        lines: countLines(claude),
+      },
+      codex: {
+        cards: reviewSummary.exportable.codex,
+        lines: countLines(codex),
+      },
+    },
+    quality: {
+      sensitive: reviewedCards.filter((card) => card.sensitivity !== "low")
+        .length,
+      conflicts: reviewedCards.filter((card) => card.conflicts_with.length > 0)
+        .length,
+      base64LikeStatements: reviewedCards.filter((card) =>
+        /base64|iVBOR|\/9j\//i.test(card.statement),
+      ).length,
+      shortStatements: reviewedCards.filter(
+        (card) => card.statement.length < 12,
+      ).length,
+      longStatements: reviewedCards.filter(
+        (card) => card.statement.length > 160,
+      ).length,
+    },
+    heldCards: reviewedCards
+      .filter(
+        (card) =>
+          card.lifecycle.status !== "approved" &&
+          card.lifecycle.status !== "active",
+      )
+      .slice(0, 10)
+      .map((card) => ({
+        id: card.id,
+        status: card.lifecycle.status,
+        sensitivity: card.sensitivity,
+        conflicts: card.conflicts_with.length,
+      })),
+    budget: compileContextBudget(reviewedCards),
   };
   await writeJson(p.report, report);
   return report;
+}
+
+function countLines(text: string): number {
+  return text.length === 0 ? 0 : text.split("\n").length;
 }
 
 async function findLocalHistoryFiles(

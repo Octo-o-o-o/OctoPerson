@@ -12,6 +12,7 @@ describe("Phase 3 deep redaction", () => {
 OPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwxyz123456
 email test@example.com
 path /Users/example/.codex/auth.json
+workspace ~/WorkSpace/Vibe2Test/SKILL.md
 `);
     expect(result.text).toContain("<REDACTED:env_line>");
     expect(result.text).toContain("<REDACTED:email>");
@@ -25,6 +26,9 @@ path /Users/example/.codex/auth.json
         "OPENAI_API_KEY=sk-proj-abcdefghijklmnopqrstuvwxyz1234567890",
       ),
     ).toEqual([expect.objectContaining({ reason: "secret token" })]);
+    expect(findExportLeakage("~/WorkSpace/Vibe2Test/SKILL.md")).toEqual([
+      expect.objectContaining({ reason: "private path" }),
+    ]);
   });
 
   it("detects export leakage and projects local evidence into strict export evidence", () => {

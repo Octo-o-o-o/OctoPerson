@@ -55,15 +55,57 @@ function detectConflicts(cards: WorkflowCard[]): WorkflowCard[] {
 }
 
 function hasConflict(left: WorkflowCard, right: WorkflowCard): boolean {
-  const leftOverride = left.evidence.some(
-    (item) => item.evidence_role === "override",
-  );
-  const rightOverride = right.evidence.some(
-    (item) => item.evidence_role === "override",
-  );
+  if (left.scope.level !== right.scope.level) return false;
+  if (left.scope.target !== right.scope.target) return false;
+  if (!isInstructionLike(left) || !isInstructionLike(right)) return false;
+
+  const leftNegative = isNegativeInstruction(left);
+  const rightNegative = isNegativeInstruction(right);
+  return leftNegative !== rightNegative && sharedKeywordCount(left, right) > 0;
+}
+
+function isInstructionLike(card: WorkflowCard): boolean {
+  return card.kind === "preference" || card.kind === "anti_preference";
+}
+
+function isNegativeInstruction(card: WorkflowCard): boolean {
   return (
-    left.scope.level === right.scope.level &&
-    left.scope.target === right.scope.target &&
-    leftOverride !== rightOverride
+    card.kind === "anti_preference" ||
+    /不要|别|never|avoid|do not/i.test(card.statement)
+  );
+}
+
+function sharedKeywordCount(left: WorkflowCard, right: WorkflowCard): number {
+  const leftKeywords = instructionKeywords(left.statement);
+  const rightKeywords = instructionKeywords(right.statement);
+  let count = 0;
+  for (const keyword of leftKeywords) {
+    if (rightKeywords.has(keyword)) count += 1;
+  }
+  return count;
+}
+
+function instructionKeywords(statement: string): Set<string> {
+  const known = [
+    "方案",
+    "计划",
+    "测试",
+    "构建",
+    "来源",
+    "调研",
+    "路径",
+    "链接",
+    "真机",
+    "部署",
+    "review",
+    "code-simplifier",
+    "OpenClaw",
+    "Codex",
+    "Claude",
+  ];
+  return new Set(
+    known.filter((keyword) =>
+      statement.toLowerCase().includes(keyword.toLowerCase()),
+    ),
   );
 }

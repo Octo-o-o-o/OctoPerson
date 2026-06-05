@@ -8,6 +8,13 @@ export interface ReviewQueueSummary {
   total: number;
   byStatus: Record<string, number>;
   byCarrier: Record<string, number>;
+  byKind: Record<string, number>;
+  exportable: {
+    claude: number;
+    codex: number;
+    skill: number;
+    held: number;
+  };
   risky: string[];
 }
 
@@ -18,6 +25,15 @@ export function summarizeReviewQueue(
     total: cards.length,
     byStatus: countBy(cards, (card) => card.lifecycle.status),
     byCarrier: countBy(cards, (card) => card.recommended_carrier),
+    byKind: countBy(cards, (card) => card.kind),
+    exportable: {
+      claude: cards.filter((card) => isTargetExportable(card, "claude")).length,
+      codex: cards.filter((card) => isTargetExportable(card, "codex")).length,
+      skill: cards.filter(
+        (card) => isReviewed(card) && card.exports.agent_skill,
+      ).length,
+      held: cards.filter((card) => !isReviewed(card)).length,
+    },
     risky: cards
       .filter(
         (card) =>
@@ -37,6 +53,19 @@ export function renderReviewPanel(cards: WorkflowCard[]): string {
     `Total: ${summary.total}`,
     `Status: ${formatCounts(summary.byStatus)}`,
     `Carrier: ${formatCounts(summary.byCarrier)}`,
+    `Kind: ${formatCounts(summary.byKind)}`,
+    `Exportable: claude=${summary.exportable.claude}, codex=${summary.exportable.codex}, skill=${summary.exportable.skill}, held=${summary.exportable.held}`,
+    "",
+    "## Target Export Preview",
+    "",
+    `- claude: ${exportPreview(cards, "claude")}`,
+    `- codex: ${exportPreview(cards, "codex")}`,
+    `- skill: ${
+      cards
+        .filter((card) => isReviewed(card) && card.exports.agent_skill)
+        .map((card) => card.id)
+        .join(", ") || "none"
+    }`,
     "",
   ];
   for (const card of cards) {
@@ -50,12 +79,80 @@ export function renderReviewPanel(cards: WorkflowCard[]): string {
     );
     lines.push(`- statement: ${card.statement}`);
     lines.push(`- evidence: ${card.evidence.length}`);
+    lines.push(`- evidence_policy: ${formatEvidencePolicy(card)}`);
+    lines.push(`- export: ${formatTargetExports(card)}`);
+    lines.push(`- decision: ${decisionReason(card)}`);
     if (card.conflicts_with.length > 0) {
       lines.push(`- conflicts: ${card.conflicts_with.join(", ")}`);
     }
     lines.push("");
   }
   return lines.join("\n");
+}
+
+function isReviewed(card: WorkflowCard): boolean {
+  return (
+    card.lifecycle.status === "approved" || card.lifecycle.status === "active"
+  );
+}
+
+function isTargetExportable(
+  card: WorkflowCard,
+  target: "claude" | "codex",
+): boolean {
+  if (!isReviewed(card)) return false;
+  return target === "claude" ? card.exports.claude_md : card.exports.agents_md;
+}
+
+function exportPreview(
+  cards: WorkflowCard[],
+  target: "claude" | "codex",
+): string {
+  return (
+    cards
+      .filter((card) => isTargetExportable(card, target))
+      .map((card) => card.id)
+      .join(", ") || "none"
+  );
+}
+
+function formatEvidencePolicy(card: WorkflowCard): string {
+  const counts = {
+    excerpt: 0,
+    summary_only: 0,
+    none: 0,
+  };
+  for (const item of card.evidence) {
+    if (!item.can_export_excerpt) {
+      counts.none += 1;
+    } else if (item.excerpt_policy === "summary_only") {
+      counts.summary_only += 1;
+    } else {
+      counts.excerpt += 1;
+    }
+  }
+  return `excerpt=${counts.excerpt}, summary_only=${counts.summary_only}, none=${counts.none}`;
+}
+
+function formatTargetExports(card: WorkflowCard): string {
+  const targets = [
+    card.exports.claude_md ? "claude_md" : "",
+    card.exports.agents_md ? "agents_md" : "",
+    card.exports.agent_skill ? "skill" : "",
+    card.exports.hook ? "hook" : "",
+  ].filter(Boolean);
+  return targets.join(", ") || "none";
+}
+
+function decisionReason(card: WorkflowCard): string {
+  if (card.sensitivity !== "low")
+    return `held: sensitivity=${card.sensitivity}`;
+  if (card.conflicts_with.length > 0)
+    return `held: conflicts=${card.conflicts_with.length}`;
+  if (!isReviewed(card)) return `held: status=${card.lifecycle.status}`;
+  if (formatTargetExports(card) === "none")
+    return "approved: local/project-only, no target export";
+  return "approved: target export enabled";
 }
 
 export function renderProposalDiff(proposal: ReviewProposal): string {

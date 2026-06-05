@@ -109,6 +109,19 @@ const patterns: PatternDefinition[] = [
   },
 ];
 
+const noisePatterns = [
+  /"type"\s*:\s*"image"/i,
+  /\bbase64\b/i,
+  /\biVBOR[A-Za-z0-9+/=]*/i,
+  /\/9j\//,
+  /\bmedia_type\b/i,
+  /<cu_window_hints>/i,
+  /The user is pointing at/i,
+  /^\s*Run:\s*```?bash/i,
+  /\bAskUserQuestion\b/,
+  /\bnode\s+["<].*?\bsetup\b.*?--json/i,
+];
+
 export function extractRuleSignalCandidates(
   episodes: Episode[],
   events: Event[],
@@ -125,9 +138,13 @@ export function extractRuleSignalCandidates(
     );
     if (matchedEvents.length === 0) continue;
     for (const event of matchedEvents) fixedPatternEventIds.add(event.id);
+    const crossProject =
+      new Set(matchedEvents.map((event) => event.project_path_hash)).size > 1;
     const evidence = matchedEvents
       .slice(0, 10)
-      .map((event, index) => evidenceFromEvent(event, options, index));
+      .map((event, index) =>
+        evidenceFromEvent(event, options, index, crossProject),
+      );
     const episodeIds = new Set(
       episodes
         .filter((episode) =>
@@ -137,8 +154,6 @@ export function extractRuleSignalCandidates(
         )
         .map((episode) => episode.id),
     );
-    const crossProject =
-      new Set(matchedEvents.map((event) => event.project_path_hash)).size > 1;
     const fromCorrection = matchedEvents.some((event) =>
       /不对|不是|不要|应该|必须|每次/.test(event.content_redacted),
     );
@@ -194,9 +209,10 @@ export function extractRuleSignalCandidates(
       content_hash: sha256(`${pattern.id}:${pattern.statement}`),
       stability:
         matchedEvents.length >= 3 || crossProject ? "stable" : "evolving",
-      sensitivity: matchedEvents.some((event) => event.sensitivity === "high")
-        ? "high"
-        : "low",
+      // Fixed pattern cards are generic workflow assertions. Sensitive evidence
+      // downgrades excerpt exportability per evidence row, but should not make
+      // the generic card itself sensitive unless a secret event slipped through.
+      sensitivity: "low",
       lifecycle: {
         valid_from: matchedEvents[0]?.timestamp ?? options.now,
         valid_to: null,
@@ -249,6 +265,7 @@ function extractExplicitInstructionCandidates(
     (event) =>
       event.event_type === "user_message" &&
       event.sensitivity !== "secret" &&
+      !isInstructionNoise(event.content_redacted) &&
       /(必须|不要|别|请|每次|always|never|should|must|prefer)/i.test(
         event.content_redacted,
       ),
@@ -256,7 +273,7 @@ function extractExplicitInstructionCandidates(
   const byStatement = new Map<string, Event[]>();
   for (const event of instructionEvents) {
     const statement = normalizeInstruction(event.content_redacted);
-    if (statement.length < 8) continue;
+    if (statement.length < 12 || isInstructionNoise(statement)) continue;
     byStatement.set(statement, [...(byStatement.get(statement) ?? []), event]);
   }
   return [...byStatement.entries()]
@@ -272,9 +289,13 @@ function buildInstructionCandidate(
   episodes: Episode[],
   options: ExtractionOptions,
 ): WorkflowCard {
+  const crossProject =
+    new Set(matchedEvents.map((event) => event.project_path_hash)).size > 1;
   const evidence = matchedEvents
     .slice(0, 5)
-    .map((event, index) => evidenceFromEvent(event, options, index));
+    .map((event, index) =>
+      evidenceFromEvent(event, options, index, crossProject),
+    );
   const episodeIds = new Set(
     episodes
       .filter((episode) =>
@@ -284,8 +305,6 @@ function buildInstructionCandidate(
       )
       .map((episode) => episode.id),
   );
-  const crossProject =
-    new Set(matchedEvents.map((event) => event.project_path_hash)).size > 1;
   const isNegative = /(不要|别|never|avoid)/i.test(statement);
   return {
     id: `instruction_${sha256(statement).slice(0, 16)}`,
@@ -320,9 +339,7 @@ function buildInstructionCandidate(
     content_hash: sha256(`instruction:${statement}`),
     stability:
       matchedEvents.length >= 2 || crossProject ? "stable" : "evolving",
-    sensitivity: matchedEvents.some((event) => event.sensitivity === "high")
-      ? "high"
-      : "low",
+    sensitivity: highestEventSensitivity(matchedEvents),
     lifecycle: {
       valid_from: matchedEvents[0]?.timestamp ?? options.now,
       valid_to: null,
@@ -384,14 +401,23 @@ function normalizeInstruction(text: string): string {
       .replace(/\s+/g, " ")
       .split(/[。.!?\n]/)[0]
       ?.trim()
-      .slice(0, 180) ?? ""
+      .slice(0, 160) ?? ""
   );
+}
+
+export function isInstructionNoise(text: string): boolean {
+  const normalized = text.trim();
+  if (normalized.length < 12) return true;
+  if (/^[\d\s:：,，.。;；\-_/]+$/.test(normalized)) return true;
+  if (/^请你?再?思考一下[:：]?\s*\d+$/i.test(normalized)) return true;
+  return noisePatterns.some((pattern) => pattern.test(normalized));
 }
 
 function evidenceFromEvent(
   event: Event,
   options: ExtractionOptions,
   index: number,
+  crossProject: boolean,
 ): LocalEvidenceRecord {
   const rowBase = `${event.id}:${event.content_redacted}:${index}`;
   const isCorrection = /不要|必须|应该|不对|不是/.test(event.content_redacted);
@@ -408,7 +434,7 @@ function evidenceFromEvent(
       ? "override"
       : "supporting",
     from_correction: isCorrection,
-    cross_project: false,
+    cross_project: crossProject,
     source_authority: isCorrection ? "user_correction" : "user_explicit",
     raw_pointer: event.raw_pointer,
     raw_hash: sha256(event.raw_pointer),
@@ -430,5 +456,19 @@ function estimateOutcomeRate(
   return (
     relevant.filter((episode) => episode.outcome === "success").length /
     relevant.length
+  );
+}
+
+function highestEventSensitivity(events: Event[]): Event["sensitivity"] {
+  const rank: Record<Event["sensitivity"], number> = {
+    low: 0,
+    medium: 1,
+    high: 2,
+    secret: 3,
+  };
+  return events.reduce<Event["sensitivity"]>(
+    (highest, event) =>
+      rank[event.sensitivity] > rank[highest] ? event.sensitivity : highest,
+    "low",
   );
 }

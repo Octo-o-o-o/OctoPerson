@@ -17,7 +17,7 @@ export interface DeepScanResult extends RedactionResult {
 
 const envLinePattern = /^\s*[A-Z][A-Z0-9_]{2,}\s*=\s*.{8,}$/gm;
 const privatePathPattern =
-  /(?:\/Users\/[^\s"'`]+|~\/\.(?:claude|codex|openclaw|hermes)[^\s"'`]*)/g;
+  /(?:\/Users\/[^\s"'`]+|~\/\.(?:claude|codex|openclaw|hermes)[^\s"'`]*|~\/(?:WorkSpace|CompanySpace|Projects|Documents|Desktop|Downloads)\/[^\s"'`]*)/g;
 
 export function deepScanAndRedactText(input: unknown): DeepScanResult {
   const base = redactText(input);
@@ -107,7 +107,7 @@ function visit(value: unknown, path: string, findings: LeakageFinding[]): void {
   if (typeof value === "string") {
     // Cover macOS (/Users) and Linux (/home, /root) home dirs, not just /Users.
     if (
-      /(?:\/Users\/|\/home\/|\/root\/|~\/\.(?:claude|codex|openclaw|hermes))/.test(
+      /(?:\/Users\/|\/home\/|\/root\/|~\/\.(?:claude|codex|openclaw|hermes)|~\/(?:WorkSpace|CompanySpace|Projects|Documents|Desktop|Downloads)\/)/.test(
         value,
       )
     )

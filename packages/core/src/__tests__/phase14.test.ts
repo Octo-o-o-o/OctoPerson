@@ -7,6 +7,7 @@ import {
   createWorkflowPackManifest,
   extractRuleSignalCandidates,
   isAllowedModelEndpoint,
+  isInstructionNoise,
   listMcpResources,
   readMcpResource,
   recordMcpFeedback,
@@ -54,6 +55,18 @@ describe("Phase 14 MCP/security/e2e core hardening", () => {
     expect(
       cards.filter((card) => card.id.startsWith("instruction_")),
     ).toHaveLength(12);
+  });
+
+  it("filters obvious one-off payload noise from explicit instructions", () => {
+    expect(
+      isInstructionNoise(
+        '{"type":"image","source":{"type":"base64","media_type":"image/png","data":"iVBORw0KGgoAAA"}}',
+      ),
+    ).toBe(true);
+    expect(isInstructionNoise("请你再思考一下： 1")).toBe(true);
+    expect(isInstructionNoise("复杂任务必须先给方案并说明验证方式")).toBe(
+      false,
+    );
   });
 
   it("exposes read-mostly MCP resources and record_feedback as the only write path", () => {

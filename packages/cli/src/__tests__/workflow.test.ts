@@ -119,4 +119,57 @@ describe("Phase 11 CLI workflow", () => {
     );
     expect(ledger).not.toContain("/Users/");
   });
+
+  it("exports repeated cross-project core workflow cards into target markdown", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "octoperson-cli-"));
+    const fixture = join(dir, "codex.jsonl");
+    await writeFile(
+      fixture,
+      [
+        JSON.stringify({
+          type: "session_meta",
+          payload: { id: "s1", cwd: "/Users/alice/project-a" },
+          timestamp: "2026-06-04T00:00:00Z",
+        }),
+        JSON.stringify({
+          type: "user_message",
+          payload: {
+            type: "user_message",
+            text: "复杂任务请先给方案。调研必须有来源。",
+          },
+          timestamp: "2026-06-04T00:01:00Z",
+        }),
+        JSON.stringify({
+          type: "session_meta",
+          payload: { id: "s2", cwd: "/tmp/project-b" },
+          timestamp: "2026-06-04T00:02:00Z",
+        }),
+        JSON.stringify({
+          type: "user_message",
+          payload: {
+            type: "user_message",
+            text: "复杂任务请先给方案。调研必须有来源。",
+          },
+          timestamp: "2026-06-04T00:03:00Z",
+        }),
+      ].join("\n"),
+    );
+
+    await runScan({
+      outDir: dir,
+      sources: ["codex"],
+      maxFiles: 1,
+      maxLines: 10,
+      fixture,
+      fixtureSource: "codex",
+    });
+    await runDistill(dir);
+    await runReview(dir, true);
+    const compile = await runCompile(dir);
+
+    expect(compile.ok).toBe(true);
+    expect(await readFile(join(dir, "AGENTS.generated.md"), "utf8")).toContain(
+      "复杂任务先输出方案和实施计划",
+    );
+  });
 });

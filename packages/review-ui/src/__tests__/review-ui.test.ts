@@ -56,7 +56,10 @@ describe("Phase 7 review-ui", () => {
 
     const summary = summarizeReviewQueue([card]);
     expect(summary.total).toBe(1);
-    expect(renderReviewPanel([card])).toContain("OctoPerson Review Queue");
+    const panel = renderReviewPanel([card]);
+    expect(panel).toContain("OctoPerson Review Queue");
+    expect(panel).toContain("Exportable:");
+    expect(panel).toContain("decision:");
 
     const proposal = proposeReviewDecision(card, {
       cardId: card.id,
