@@ -1,0 +1,14 @@
+schema_version: "1.0"
+version: "0.1.0"
+pack_id: "workflow-compiler"
+generated_at: "2026-06-04T00:00:00Z"
+generator: "octoperson@0.1.0"
+source_snapshots: []
+workflow_cards: []
+skills: []
+policies: []
+evidence_ledger: "evidence/evidence_ledger.jsonl"
+review_state: draft
+reviewer_id: null
+reviewed_at: null
+

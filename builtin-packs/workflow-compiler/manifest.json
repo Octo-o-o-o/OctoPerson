@@ -1,0 +1,6 @@
+{
+  "id": "workflow-compiler",
+  "version": "0.1.0",
+  "name": "OctoPerson Workflow Compiler",
+  "source": "builtin"
+}

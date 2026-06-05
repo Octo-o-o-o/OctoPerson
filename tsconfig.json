@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "baseUrl": ".",
+    "paths": {
+      "@octoperson/core": ["packages/core/src/index.ts"],
+      "@octoperson/connectors": ["packages/connectors/src/index.ts"],
+      "@octoperson/redaction": ["packages/redaction/src/index.ts"],
+      "@octoperson/index": ["packages/index/src/index.ts"],
+      "@octoperson/providers": ["packages/providers/src/index.ts"],
+      "@octoperson/exporters": ["packages/exporters/src/index.ts"],
+      "@octoperson/linter": ["packages/linter/src/index.ts"],
+      "@octoperson/review-ui": ["packages/review-ui/src/index.ts"]
+    }
+  },
+  "include": ["packages/**/*.ts", "vitest.config.ts"],
+  "exclude": ["node_modules", "dist"]
+}
