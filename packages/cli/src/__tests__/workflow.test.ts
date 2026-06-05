@@ -77,4 +77,46 @@ describe("Phase 11 CLI workflow", () => {
       cards: 2,
     });
   });
+
+  it("deep-redacts private paths before export asset compilation", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "octoperson-cli-"));
+    const fixture = join(dir, "codex.jsonl");
+    await writeFile(
+      fixture,
+      [
+        JSON.stringify({
+          type: "session_meta",
+          payload: { id: "s1", cwd: "/Users/alice/private-project" },
+          timestamp: "2026-06-04T00:00:00Z",
+        }),
+        JSON.stringify({
+          type: "user_message",
+          payload: {
+            type: "user_message",
+            text: "生成文件后必须给路径，例如 /Users/alice/private-project/report.md",
+          },
+          timestamp: "2026-06-04T00:01:00Z",
+        }),
+      ].join("\n"),
+    );
+
+    await runScan({
+      outDir: dir,
+      sources: ["codex"],
+      maxFiles: 1,
+      maxLines: 10,
+      fixture,
+      fixtureSource: "codex",
+    });
+    await runDistill(dir);
+    await runReview(dir, true);
+    const compile = await runCompile(dir);
+
+    expect(compile.ok).toBe(true);
+    const ledger = await readFile(
+      join(compile.assets, "evidence", "export-evidence.jsonl"),
+      "utf8",
+    );
+    expect(ledger).not.toContain("/Users/");
+  });
 });

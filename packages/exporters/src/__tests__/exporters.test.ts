@@ -115,6 +115,29 @@ describe("Phase 8 exporters", () => {
     expect(await readFile(targetPath, "utf8")).toBe("Only user text\n");
   });
 
+  it("renders target markdown only for cards explicitly exported to that target", () => {
+    const [card] = makeApprovedCards();
+    if (!card) throw new Error("expected card");
+    const projectOnly = {
+      ...card,
+      id: "project-only",
+      statement: "project-only instruction must stay out of AGENTS.md",
+      recommended_carrier: "project_file" as const,
+      exports: {
+        ...card.exports,
+        claude_md: false,
+        agents_md: false,
+        agent_skill: false,
+        hook: false,
+        markdown_kb: false,
+      },
+    };
+
+    expect(renderCardsMarkdown([projectOnly], "codex")).not.toContain(
+      "project-only instruction",
+    );
+  });
+
   it("patches only managed JSON/TOML keys and renders hook drafts as shadow", () => {
     const json = patchManagedJsonKey(
       '{"approval_policy":"never","sandbox_mode":"danger-full-access"}',

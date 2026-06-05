@@ -1,7 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Event } from "@octoperson/core";
 import { EventSchema } from "@octoperson/core";
-import { hashPath, redactPath, redactText } from "@octoperson/redaction";
+import {
+  deepScanAndRedactText,
+  hashPath,
+  redactPath,
+} from "@octoperson/redaction";
 
 export interface ConnectorEventInput {
   source: Event["source"];
@@ -29,7 +33,7 @@ export interface ConnectorResult {
 }
 
 export function createEvent(input: ConnectorEventInput): Event {
-  const redacted = redactText(input.content);
+  const redacted = deepScanAndRedactText(input.content);
   return EventSchema.parse({
     id: deterministicEventId(input.source, input.sessionId, input.rawPointer),
     source: input.source,

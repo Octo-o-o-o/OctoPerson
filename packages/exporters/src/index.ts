@@ -72,10 +72,11 @@ export function renderCardsMarkdown(
   ];
   for (const card of cards.filter(
     (item) =>
-      item.lifecycle.status === "approved" ||
-      item.lifecycle.status === "active",
+      (item.lifecycle.status === "approved" ||
+        item.lifecycle.status === "active") &&
+      item.recommended_carrier !== "none" &&
+      shouldRenderInTargetMarkdown(item, target),
   )) {
-    if (card.recommended_carrier === "none") continue;
     lines.push(`- ${card.statement}`);
     if (card.steps.length > 0) {
       lines.push(`  - steps: ${card.steps.join(" / ")}`);
@@ -85,6 +86,13 @@ export function renderCardsMarkdown(
     }
   }
   return lines.join("\n");
+}
+
+function shouldRenderInTargetMarkdown(
+  card: WorkflowCard,
+  target: "claude" | "codex",
+): boolean {
+  return target === "claude" ? card.exports.claude_md : card.exports.agents_md;
 }
 
 export function renderMarkedMarkdown(
