@@ -36,6 +36,7 @@ import {
   patchMarkdownMarkerRegion,
   renderCardsMarkdown,
   rollbackExport,
+  writeVault,
   writeWorkflowPackAssets,
 } from "@octoperson/exporters";
 import { LocalFtsIndex } from "@octoperson/index";
@@ -58,6 +59,7 @@ export interface WorkDirPaths {
   lint: string;
   evalReport: string;
   report: string;
+  vault: string;
 }
 
 export interface ScanOptions {
@@ -82,6 +84,7 @@ export function paths(outDir: string): WorkDirPaths {
     lint: join(outDir, "lint.json"),
     evalReport: join(outDir, "eval-report.json"),
     report: join(outDir, "report.json"),
+    vault: join(outDir, "vault"),
   };
 }
 
@@ -610,6 +613,41 @@ export async function runReport(
   };
   await writeJson(p.report, report);
   return report;
+}
+
+export async function runExportVault(
+  outDir: string,
+  vaultDir?: string,
+): Promise<{
+  vaultDir: string;
+  viewer: string;
+  cards: number;
+  episodes: number;
+  files: number;
+  redactedForSafety: number;
+}> {
+  const p = paths(outDir);
+  // Prefer reviewed cards so the vault reflects review decisions; fall back to raw
+  // distilled cards when review hasn't run yet (same precedence as compile).
+  const cards = await readJson<WorkflowCard[]>(
+    p.reviewedCards,
+    await readJson<WorkflowCard[]>(p.cards, []),
+  );
+  const episodes = await readJson<Episode[]>(p.episodes, []);
+  const result = await writeVault({
+    vaultDir: vaultDir && vaultDir.length > 0 ? vaultDir : p.vault,
+    cards,
+    episodes,
+    generatedAt: new Date().toISOString(),
+  });
+  return {
+    vaultDir: result.vaultDir,
+    viewer: result.viewer,
+    cards: cards.length,
+    episodes: episodes.length,
+    files: result.files,
+    redactedForSafety: result.counts.redactedForSafety,
+  };
 }
 
 function countLines(text: string): number {

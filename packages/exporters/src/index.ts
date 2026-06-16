@@ -6,6 +6,7 @@ import type { WorkflowCard } from "@octoperson/core";
 import { toExportEvidenceRecord } from "@octoperson/redaction";
 
 export * from "./assetStore.js";
+export * from "./vault.js";
 
 export const markerBeginPrefix = "<!-- OCTOPERSON:BEGIN";
 export const markerEnd = "<!-- OCTOPERSON:END -->";

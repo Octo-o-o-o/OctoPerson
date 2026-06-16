@@ -8,6 +8,7 @@ import {
   runCompile,
   runDistill,
   runEval,
+  runExportVault,
   runIndex,
   runReport,
   runReview,
@@ -149,6 +150,20 @@ program
   .option("--out <dir>", "local work directory", ".octoperson-work")
   .action(async (options) =>
     print(await runColdStart(options.out, options.from)),
+  );
+
+program
+  .command("export-vault")
+  .description(
+    "Render a browsable Obsidian-compatible Markdown vault + static HTML viewer (read-only inspection, not a review UI)",
+  )
+  .option("--out <dir>", "local work directory", ".octoperson-work")
+  .option(
+    "--vault-dir <dir>",
+    "output directory for the vault (default: <out>/vault)",
+  )
+  .action(async (options) =>
+    print(await runExportVault(options.out, options.vaultDir)),
   );
 
 program
