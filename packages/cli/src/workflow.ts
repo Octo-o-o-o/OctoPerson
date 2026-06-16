@@ -22,6 +22,7 @@ import {
   type InstallStatus,
   type InstallTarget,
   importMarkdownColdStart,
+  type MintGateSkip,
   promoteManifestTarget,
   runReplaySuite,
   segmentEventsIntoEpisodes,
@@ -50,6 +51,7 @@ export interface WorkDirPaths {
   events: string;
   episodes: string;
   cards: string;
+  distillGate: string;
   reviewedCards: string;
   reviewPanel: string;
   manifest: string;
@@ -73,6 +75,7 @@ export function paths(outDir: string): WorkDirPaths {
     events: join(outDir, "events.json"),
     episodes: join(outDir, "episodes.json"),
     cards: join(outDir, "cards.json"),
+    distillGate: join(outDir, "distill-gate.json"),
     reviewedCards: join(outDir, "reviewed-cards.json"),
     reviewPanel: join(outDir, "review.md"),
     manifest: join(outDir, "workflow-pack-manifest.json"),
@@ -158,24 +161,44 @@ function higherSensitivity(
 
 export async function runDistill(
   outDir: string,
-): Promise<{ episodes: number; cards: number; output: string }> {
+): Promise<{ episodes: number; cards: number; gated: number; output: string }> {
   const p = paths(outDir);
   const events = await readJson<Event[]>(p.events, []);
   const episodes = segmentEventsIntoEpisodes(events, {
     segmenterVersion: "segmenter-v1",
     createId: randomUUID,
   });
+  const gated: MintGateSkip[] = [];
   const extracted = extractRuleSignalCandidates(episodes, events, {
     sourceSnapshotId: `snapshot-${new Date().toISOString().slice(0, 10)}`,
     scanProfileId: "default",
     extractorVersion: "rules-v1",
     now: new Date().toISOString(),
     createId: randomUUID,
+    recordMintSkip: (skip) => gated.push(skip),
   });
   const cards = applyCarrierStrategy(consolidateCandidates(extracted));
   await writeJson(p.episodes, episodes);
   await writeJson(p.cards, cards);
-  return { episodes: episodes.length, cards: cards.length, output: p.cards };
+  await writeJson(p.distillGate, {
+    schema_version: "1.0",
+    generated_at: new Date().toISOString(),
+    // minted_instruction_count + gated_count = instruction candidates the gate weighed,
+    // so the gate's keep/drop ratio is readable directly. total_cards counts everything
+    // (fixed-pattern cards never pass through the gate).
+    minted_instruction_count: cards.filter((card) =>
+      card.id.startsWith("instruction_"),
+    ).length,
+    gated_count: gated.length,
+    total_cards: cards.length,
+    gated,
+  });
+  return {
+    episodes: episodes.length,
+    cards: cards.length,
+    gated: gated.length,
+    output: p.cards,
+  };
 }
 
 export async function runReview(

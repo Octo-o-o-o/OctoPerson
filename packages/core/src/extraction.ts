@@ -13,6 +13,19 @@ export interface ExtractionOptions {
   extractorVersion: string;
   now: string;
   createId: () => string;
+  /** Optional sink for candidates the mint gate skipped (observability; see distill-gate.json). */
+  recordMintSkip?: (skip: MintGateSkip) => void;
+}
+
+export interface MintGateSkip {
+  statement: string;
+  occurrences: number;
+  reason: string;
+}
+
+export interface MintGateDecision {
+  mint: boolean;
+  reason: string;
 }
 
 interface PatternDefinition {
@@ -256,6 +269,56 @@ export function extractRuleSignalCandidates(
   ];
 }
 
+// One-off task phrasing: Chinese deictic markers / transient targets / "help me do X".
+// These signal an instruction about a specific transient thing, not a standing preference.
+// English deictics (this/that/here) are intentionally excluded — they appear in many
+// standing rules ("never use this pattern") and would false-skip genuine preferences.
+const oneOffTaskPattern =
+  /这个|那个|这次|这里|这段|这边|此处|本次|帮我|帮忙|麻烦|顺便|先把|看一下|看下|看看|搞一下|弄一下|改一下|加一下|删一下|跑一下|刚才|上次|上面/;
+
+function isOneOffTask(statement: string): boolean {
+  return oneOffTaskPattern.test(statement);
+}
+
+// Durable signal: the same normalized statement recurs across ≥2 projects/tools, or in
+// ≥3 distinct sessions. Used only to RESCUE an otherwise one-off-phrased candidate from
+// being skipped — it never causes a skip, so a loose threshold can only keep more for
+// human review. Distinct sessions (not raw count) so a user re-sending the same line three
+// times within one conversation does not count as cross-context recurrence.
+function inherentlyDurable(events: Event[]): boolean {
+  const projects = new Set(events.map((event) => event.project_path_hash)).size;
+  const sources = new Set(events.map((event) => event.source)).size;
+  const sessions = new Set(events.map((event) => event.session_id)).size;
+  return projects >= 2 || sources >= 2 || sessions >= 3;
+}
+
+/**
+ * Mint gate for standalone explicit-instruction candidates (rule-signal path only).
+ * Skips ONLY clear one-off task phrasing that isn't durably recurring; everything else is
+ * minted as a low-confidence, human-reviewed card (conservative-toward-keeping — silently
+ * dropping a real preference is worse than surfacing a borderline one). Deliberately has no
+ * positive "must be a standing rule" requirement, which would false-skip soft preferences
+ * (尽量/确保/记得…). Inspired by the OKF enrichment agent's mint/enrich/skip discipline.
+ *
+ * NOTE: the curated `patterns[]` cards do not pass through here. A future LLM-distillation
+ * path (which over-produces more, not less) must apply its own gate; it is not covered by
+ * placing the gate inside this rule-path function.
+ */
+export function evaluateInstructionMintGate(
+  statement: string,
+  events: Event[],
+): MintGateDecision {
+  if (isOneOffTask(statement) && !inherentlyDurable(events)) {
+    return { mint: false, reason: "one-off task phrasing" };
+  }
+  return {
+    mint: true,
+    reason: isOneOffTask(statement)
+      ? "recurring despite one-off phrasing"
+      : "retained",
+  };
+}
+
 function extractExplicitInstructionCandidates(
   episodes: Episode[],
   events: Event[],
@@ -276,7 +339,23 @@ function extractExplicitInstructionCandidates(
     if (statement.length < 12 || isInstructionNoise(statement)) continue;
     byStatement.set(statement, [...(byStatement.get(statement) ?? []), event]);
   }
-  return [...byStatement.entries()]
+  // Mint gate: drop clear one-off task requests before they become cards. Gate first,
+  // then cap at 50 so the budget isn't spent on gated noise. Skips are recorded for
+  // observability; the raw events stay in events.json, so nothing is truly lost.
+  const minted: Array<[string, Event[]]> = [];
+  for (const [statement, matchedEvents] of byStatement) {
+    const decision = evaluateInstructionMintGate(statement, matchedEvents);
+    if (!decision.mint) {
+      options.recordMintSkip?.({
+        statement,
+        occurrences: matchedEvents.length,
+        reason: decision.reason,
+      });
+      continue;
+    }
+    minted.push([statement, matchedEvents]);
+  }
+  return minted
     .slice(0, 50)
     .map(([statement, matchedEvents]) =>
       buildInstructionCandidate(statement, matchedEvents, episodes, options),
