@@ -19,11 +19,15 @@ export interface HookReleaseGate {
 export function assertNoActiveBlockingHookInPublicCompile(
   cards: WorkflowCard[],
 ): void {
+  // Include approved (not just active) L5 hooks: an approved L5 hook that hasn't passed
+  // the Phase 14 release gate is just as unsafe to compile publicly. Matches the linter's
+  // hook_release_gate_required, which gates on exports.hook + L5 regardless of status.
   const activeBlocking = cards.filter(
     (card) =>
       card.exports.hook &&
       card.automation_level === "L5" &&
-      card.lifecycle.status === "active",
+      (card.lifecycle.status === "active" ||
+        card.lifecycle.status === "approved"),
   );
   if (activeBlocking.length > 0) {
     throw new Error(

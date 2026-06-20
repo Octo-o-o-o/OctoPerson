@@ -3,7 +3,10 @@ import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 import type { PrivacyMode, WorkflowCard } from "@octoperson/core";
-import { toExportEvidenceRecord } from "@octoperson/redaction";
+import {
+  assertNoExportLeakage,
+  toExportEvidenceRecord,
+} from "@octoperson/redaction";
 
 export * from "./assetStore.js";
 export * from "./vault.js";
@@ -415,7 +418,7 @@ export function renderOpenClawOfficialDraft(
   cards: WorkflowCard[],
   packId: string,
 ): string {
-  return appendVersionedBlock(
+  const draft = appendVersionedBlock(
     packId,
     [
       "## OctoPerson Workspace Draft",
@@ -428,13 +431,17 @@ export function renderOpenClawOfficialDraft(
         .map((card) => `- ${card.statement}`),
     ].join("\n"),
   );
+  // Defense in depth: these non-MVP drafts bypass the compile-time lintExportText, so
+  // scan the final text for leaked paths/secrets/emails before returning (fail-closed).
+  assertNoExportLeakage(draft);
+  return draft;
 }
 
 export function renderOpenClawCustomWikiDraft(
   cards: WorkflowCard[],
   packId: string,
 ): string {
-  return appendVersionedBlock(
+  const draft = appendVersionedBlock(
     packId,
     [
       "# OctoPerson Custom Wiki Draft",
@@ -447,6 +454,8 @@ export function renderOpenClawCustomWikiDraft(
       ),
     ].join("\n"),
   );
+  assertNoExportLeakage(draft);
+  return draft;
 }
 
 export const hermesDistributionExcludes = [
@@ -502,6 +511,8 @@ export function renderHermesDistributionDraft(
     "notes:",
     "  - Hermes has no programmable PreToolUse hook; quality gates are advisory text only.",
   ].join("\n");
+  assertNoExportLeakage(user);
+  assertNoExportLeakage(memory);
   return { user, memory, distribution };
 }
 

@@ -19,7 +19,7 @@ export interface DeepScanResult extends RedactionResult {
 
 const envLinePattern = /^\s*[A-Z][A-Z0-9_]{2,}\s*=\s*.{8,}$/gm;
 const privatePathPattern =
-  /(?:\/Users\/[^\s"'`]+|\/home\/[^\s"'`]+|\/root\/[^\s"'`]+|~\/\.(?:claude|codex|openclaw|hermes)[^\s"'`]*|~\/(?:WorkSpace|CompanySpace|Projects|Documents|Desktop|Downloads)\/[^\s"'`]*)/g;
+  /(?:\/Users\/[^\s"'`]+|\/home\/[^\s"'`]+|\/root\/[^\s"'`]+|[A-Za-z]:\\Users\\[^\s"'`]+|~\/\.(?:claude|codex|openclaw|hermes)[^\s"'`]*|~\/(?:WorkSpace|CompanySpace|Projects|Documents|Desktop|Downloads)\/[^\s"'`]*)/g;
 
 export function deepScanAndRedactText(input: unknown): DeepScanResult {
   const base = redactText(input);
@@ -128,9 +128,9 @@ function projectExcerptForExport(
 
 function visit(value: unknown, path: string, findings: LeakageFinding[]): void {
   if (typeof value === "string") {
-    // Cover macOS (/Users) and Linux (/home, /root) home dirs, not just /Users.
+    // Cover macOS (/Users), Linux (/home, /root), and Windows (C:\Users) home dirs.
     if (
-      /(?:\/Users\/|\/home\/|\/root\/|~\/\.(?:claude|codex|openclaw|hermes)|~\/(?:WorkSpace|CompanySpace|Projects|Documents|Desktop|Downloads)\/)/.test(
+      /(?:\/Users\/|\/home\/|\/root\/|[A-Za-z]:\\Users\\|~\/\.(?:claude|codex|openclaw|hermes)|~\/(?:WorkSpace|CompanySpace|Projects|Documents|Desktop|Downloads)\/)/.test(
         value,
       )
     )

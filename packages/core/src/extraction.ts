@@ -20,6 +20,8 @@ export interface ExtractionOptions {
 export interface MintGateSkip {
   statement: string;
   occurrences: number;
+  distinctSessions: number;
+  distinctProjects: number;
   reason: string;
 }
 
@@ -367,6 +369,14 @@ function extractExplicitInstructionCandidates(
       options.recordMintSkip?.({
         statement,
         occurrences: matchedEvents.length,
+        // distinct counts make distill-gate.json self-explanatory: a skip is justified
+        // when these stay below the rescue thresholds (≥2 projects / ≥3 sessions).
+        distinctSessions: new Set(
+          matchedEvents.map((event) => event.session_id),
+        ).size,
+        distinctProjects: new Set(
+          matchedEvents.map((event) => event.project_path_hash),
+        ).size,
         reason: decision.reason,
       });
       continue;

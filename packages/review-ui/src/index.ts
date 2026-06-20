@@ -145,11 +145,17 @@ function formatTargetExports(card: WorkflowCard): string {
 }
 
 function decisionReason(card: WorkflowCard): string {
+  // Prefer the reviewer's recorded note (the authoritative reason this card was held)
+  // over a status-derived guess; fall back to the classification when no note exists.
+  const note = card.review.note?.trim();
   if (card.sensitivity !== "low")
-    return `held: sensitivity=${card.sensitivity}`;
+    return note ? `held: ${note}` : `held: sensitivity=${card.sensitivity}`;
   if (card.conflicts_with.length > 0)
-    return `held: conflicts=${card.conflicts_with.length}`;
-  if (!isReviewed(card)) return `held: status=${card.lifecycle.status}`;
+    return note
+      ? `held: ${note}`
+      : `held: conflicts=${card.conflicts_with.length}`;
+  if (!isReviewed(card))
+    return note ? `held: ${note}` : `held: status=${card.lifecycle.status}`;
   if (formatTargetExports(card) === "none")
     return "approved: local/project-only, no target export";
   return "approved: target export enabled";

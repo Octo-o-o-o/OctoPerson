@@ -36,6 +36,15 @@ workspace ~/WorkSpace/Vibe2Test/SKILL.md
     ]);
   });
 
+  it("flags Windows and Linux home paths as export leakage", () => {
+    expect(findExportLeakage("C:\\Users\\bob\\secret.md")).toEqual([
+      expect.objectContaining({ reason: "private path" }),
+    ]);
+    expect(findExportLeakage("/home/carol/private/report.md")).toEqual([
+      expect.objectContaining({ reason: "private path" }),
+    ]);
+  });
+
   it("detects export leakage and projects local evidence into strict export evidence", () => {
     expect(
       findExportLeakage({
