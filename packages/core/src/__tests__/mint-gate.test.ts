@@ -100,6 +100,24 @@ describe("instruction mint gate", () => {
     expect(decision.mint).toBe(true);
   });
 
+  it("rescues a standing-rule preference phrased with a soft action verb", () => {
+    const decision = evaluateInstructionMintGate("每次改完都要跑一下测试", [
+      makeEvent("每次改完都要跑一下测试"),
+    ]);
+    expect(decision).toEqual({
+      mint: true,
+      reason: "standing-rule marker despite one-off phrasing",
+    });
+  });
+
+  it("rescues a '必须' rule even with one-off phrasing in a single session", () => {
+    const decision = evaluateInstructionMintGate(
+      "必须先把敏感信息删一下再提交",
+      [makeEvent("必须先把敏感信息删一下再提交", { session_id: "s1" })],
+    );
+    expect(decision.mint).toBe(true);
+  });
+
   it("gates one-off candidates out of extraction while keeping real preferences", () => {
     const skips: MintGateSkip[] = [];
     const cards = extractRuleSignalCandidates(

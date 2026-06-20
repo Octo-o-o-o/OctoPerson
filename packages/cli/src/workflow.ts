@@ -132,9 +132,13 @@ export async function runIndex(outDir: string): Promise<{
   const p = paths(outDir);
   const events = (await readJson<Event[]>(p.events, [])).map(deepRedactEvent);
   await writeJson(p.events, events);
-  const index = new LocalFtsIndex();
+  // Persist the redacted FTS index under the work dir so it survives across CLI
+  // invocations; rebuild it from the current scan each run.
+  const index = new LocalFtsIndex(join(outDir, "index.sqlite"));
+  index.clear();
   index.addEvents(events.filter((event) => event.sensitivity !== "secret"));
   const stats = index.stats();
+  index.close();
   const output = join(outDir, "index-report.json");
   await writeJson(output, { stats });
   return { stats, output };
@@ -235,12 +239,15 @@ function applyAutomaticReviewDecision(card: WorkflowCard): WorkflowCard {
     });
   }
   if (card.conflicts_with.length > 0) {
+    // Conflicts no longer auto-reject (terminal). Defer to review_pending so the
+    // card stays in the queue for human resolution (POST_PUSH §3.2); exports are
+    // held off until then.
     return applyReviewDecision(card, {
       cardId: card.id,
-      action: "reject",
+      action: "defer",
       reviewerId: "local-user",
       reviewedAt,
-      note: "auto-rejected for export because conflicts require manual review",
+      note: "auto-deferred to manual review because conflicts require human resolution",
     });
   }
   return applyReviewDecision(card, {

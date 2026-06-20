@@ -913,6 +913,10 @@ export const WorkflowPackManifestSchema = z.object({
 export type WorkflowPackManifest = z.infer<typeof WorkflowPackManifestSchema>;
 ```
 
+> **实现状态（v0.1.0）**：`packages/core/src/schemas.ts` 中 manifest 的 `pack_id` 与 `source_snapshots[].id` 实现为 `z.string()`（语义 slug，非强制 uuid），与本文档自身的 valid fixture（`pack-1` / `snapshot-1`）一致；本节散文写的 `z.string().uuid()` 为更严口径，代码未采纳。
+>
+> **实现状态（v0.1.0）**：`install_matrix` / `hook_trust` 的内层在代码里用 `z.partialRecord(InstallTargetSchema, V)`（允许稀疏列）而非 `z.record(z.enum([...]), V)`——否则 Zod v4 会要求枚举出全部目标键。枚举值与本节一致，仅容器类型为 partialRecord。
+
 ### YAML 示例
 
 ```yaml
@@ -1023,6 +1027,8 @@ discovered  →   draft  →  eval_pending  →  evaluating(Linter)  →  review
 | `rejected` | 审查否决 | reviewer 拒绝 / Linter 失败 | — （或重新进 draft）|
 | `project_only` | 降级为单项目规则 | 证据不足支持 global | 重新走审查 |
 | `sensitive_hold` | 敏感内容暂扣 | 触发敏感词/高敏分类 | 人工确认后 → review_pending |
+
+> **实现状态（v0.1.0）**：`packages/core/src/lifecycle.ts` 在本表完整路径之外，额外允许 MVP 压缩边——`draft` 可直达 `eval_pending / review_pending / approved / project_only / rejected / sensitive_hold`（压缩 eval/review_pending 门，便于人工直接 accept/降级/暂扣 draft）。其余转换以 `allowedTransitions` 为准。
 
 ### Skill Improvement Proposal（改进提案）
 

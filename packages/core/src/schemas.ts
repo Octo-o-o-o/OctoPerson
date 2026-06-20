@@ -447,6 +447,7 @@ export const PrivacyModeSchema = z.enum([
   "local_summary",
   "no_evidence_export",
 ]);
+export type PrivacyMode = z.infer<typeof PrivacyModeSchema>;
 export const InstallTargetSchema = z.enum([
   "claude",
   "codex",

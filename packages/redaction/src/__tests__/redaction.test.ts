@@ -1,3 +1,4 @@
+import type { LocalEvidenceRecord } from "@octoperson/core";
 import { describe, expect, it } from "vitest";
 import {
   assertNoExportLeakage,
@@ -25,7 +26,11 @@ workspace ~/WorkSpace/Vibe2Test/SKILL.md
       findExportLeakage(
         "OPENAI_API_KEY=sk-proj-abcdefghijklmnopqrstuvwxyz1234567890",
       ),
-    ).toEqual([expect.objectContaining({ reason: "secret token" })]);
+    ).toEqual([
+      expect.objectContaining({
+        reason: expect.stringContaining("secret token"),
+      }),
+    ]);
     expect(findExportLeakage("~/WorkSpace/Vibe2Test/SKILL.md")).toEqual([
       expect.objectContaining({ reason: "private path" }),
     ]);
@@ -71,5 +76,48 @@ workspace ~/WorkSpace/Vibe2Test/SKILL.md
       path_hash: expect.stringMatching(/^sha256:/),
     });
     expect(() => assertNoExportLeakage(exported)).not.toThrow();
+  });
+
+  it("caps the exported excerpt according to privacy_mode", () => {
+    const local: LocalEvidenceRecord = {
+      schema_version: "1.0",
+      evidence_id: "00000000-0000-4000-8000-000000000011",
+      source: "claude_code",
+      session_id: "s1",
+      event_ids: ["e1"],
+      episode_id: "ep1",
+      timestamp: "2026-06-04T00:00:00Z",
+      excerpt_redacted: "先给方案再实施",
+      evidence_type: "correction",
+      evidence_role: "supporting",
+      from_correction: true,
+      cross_project: true,
+      source_authority: "user_correction",
+      raw_pointer: "/Users/example/.claude/projects/session.jsonl#byte:1",
+      raw_hash: "sha256:raw",
+      excerpt_policy: "redacted",
+      can_export_excerpt: true,
+      redaction_version: "redaction-v1",
+      dedupe_hash: "sha256:dedupe",
+      prev_row_hash: null,
+      row_hash: "sha256:row",
+    };
+    // redacted_snippet (default) ships the redacted excerpt.
+    expect(toExportEvidenceRecord(local, "snapshot-1")).toMatchObject({
+      exported_excerpt: "先给方案再实施",
+      excerpt_policy: "redacted",
+    });
+    // hash_only strips the excerpt entirely, leaving only structural hashes.
+    expect(
+      toExportEvidenceRecord(local, "snapshot-1", "hash_only"),
+    ).toMatchObject({ exported_excerpt: null, excerpt_policy: "none" });
+    // local_summary withholds the verbatim excerpt but marks summary_only.
+    expect(
+      toExportEvidenceRecord(local, "snapshot-1", "local_summary"),
+    ).toMatchObject({ exported_excerpt: null, excerpt_policy: "summary_only" });
+    // no_evidence_export strips at the record level too.
+    expect(
+      toExportEvidenceRecord(local, "snapshot-1", "no_evidence_export"),
+    ).toMatchObject({ exported_excerpt: null, excerpt_policy: "none" });
   });
 });

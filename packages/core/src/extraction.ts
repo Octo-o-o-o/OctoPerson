@@ -280,6 +280,18 @@ function isOneOffTask(statement: string): boolean {
   return oneOffTaskPattern.test(statement);
 }
 
+// Strong standing-rule markers assert a rule applies repeatedly/unconditionally
+// (每次/必须/总是…). They rescue a candidate from the one-off gate even when it also
+// uses a soft action verb (跑一下/先把…): "每次提交前先把 lint 跑一下" is a durable
+// preference, not a transient task. Without this, the one-off word list false-skips
+// genuine standing rules that happen to be phrased with a soft action verb.
+const standingRuleMarkerPattern =
+  /每次|每回|必须|务必|始终|总是|任何时候|无论何时|一律|永远|always|every ?time|whenever/i;
+
+function hasStandingRuleMarker(statement: string): boolean {
+  return standingRuleMarkerPattern.test(statement);
+}
+
 // Durable signal: the same normalized statement recurs across ≥2 projects/tools, or in
 // ≥3 distinct sessions. Used only to RESCUE an otherwise one-off-phrased candidate from
 // being skipped — it never causes a skip, so a loose threshold can only keep more for
@@ -308,14 +320,20 @@ export function evaluateInstructionMintGate(
   statement: string,
   events: Event[],
 ): MintGateDecision {
-  if (isOneOffTask(statement) && !inherentlyDurable(events)) {
+  if (
+    isOneOffTask(statement) &&
+    !hasStandingRuleMarker(statement) &&
+    !inherentlyDurable(events)
+  ) {
     return { mint: false, reason: "one-off task phrasing" };
   }
   return {
     mint: true,
-    reason: isOneOffTask(statement)
-      ? "recurring despite one-off phrasing"
-      : "retained",
+    reason: !isOneOffTask(statement)
+      ? "retained"
+      : hasStandingRuleMarker(statement)
+        ? "standing-rule marker despite one-off phrasing"
+        : "recurring despite one-off phrasing",
   };
 }
 

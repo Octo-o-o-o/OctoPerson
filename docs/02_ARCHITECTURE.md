@@ -52,6 +52,8 @@
 | **流式处理** | 原生 Node streams + JSONL 行解析 | transcript 文件均为 JSONL，避免一次性 JSON.parse 大文件 |
 | **模板渲染** | `nunjucks` 或类 Jinja 实现 | SKILL.md / CLAUDE.md / AGENTS.md 输出模板（见蓝图 §14.10） |
 
+> **实现状态（v0.1.0）**：SQLite + FTS5 持久索引已落地（better-sqlite3 + trigram FTS5，external-content 虚表 + 同步触发器，见 `packages/index/src/localIndex.ts`）；`runIndex` 把 `index.sqlite` 落盘持久化到 work 目录（已 gitignored）。残留 secret 仍隔离（拒索引），benign 二次脱敏的语义保留。
+
 ---
 
 ## 2. Monorepo 结构
@@ -251,6 +253,8 @@ const segmenter = new EpisodeSegmenter({
           7 天后评估：重复提示 / 纠错次数是否下降
           历史回放：新旧规则对比，看是否提前避免纠错
 ```
+
+> **实现状态（v0.1.0）**：步骤 5 的 Index（SQLite + FTS5）已落地——`packages/index/src/localIndex.ts` 用 better-sqlite3 + trigram FTS5 存脱敏后的 Event/Episode/Evidence，`runIndex` 落盘持久化 `index.sqlite`（仅指针/path_hash，不复制原始 transcript）。
 
 **架构第一原则**：先转统一 IR，再适配各平台。绝不把数据模型写死成 `claude_memory` / `codex_agents_md`（见蓝图 §6.1）。
 
@@ -463,6 +467,8 @@ sqlite_home         # SQLite 根目录
 - **目前仅 `type:'command'` handler 生效**（`prompt`/`agent` 解析但跳过）
 - **enforcement_strength: guardrail**（不拦非 shell/非 MCP 工具如 WebSearch，多 hook 可并发）
 
+> **实现状态（v0.1.0）**：`packages/connectors/src/codex.ts` 把 `function_call`（→ `tool_call` event）与 `function_call_output`（→ `tool_result` event）各自独立映射成 Event，**尚未维护 `call_id` 缓冲做配对**。配对产物应落到哪个字段、被谁消费目前未定（当前 `extraction.ts` 只消费 `user_message`），故 call_id 平行关联为 deferred。
+
 ### 6.3 OpenClaw 连接器（dogfood，非公开 MVP 一等）
 
 **文件路径**：
@@ -615,6 +621,8 @@ export class HostCliProvider implements ModelProvider {
 }
 ```
 
+> **实现状态（v0.1.0）**：`packages/providers/src/providers.ts` 只实现了 `RulesOnlyProvider` 与 `HostCliProvider`；`HostCliProvider.checkCapabilities()` 恒返回 `capable:false`（两种诚实的禁用态：sandbox runner 证明缺失 / runner 未实现），是占位禁用。**尚无 `OllamaProvider` / `ByokProvider`**。此外接口实际签名为 `complete(prompt, schemaName: string, opts?)`（见 `packages/core/src/deps.ts` 的 `ModelProvider`），与本节文档写的 `complete(prompt, schema: ZodSchema, opts)` 不一致——这是需未来对齐的硬伤；Ollama/BYOK 后端与签名统一均为 deferred。
+
 ### 7.5 分批蒸馏策略
 
 解决「不能把上千 session 一次塞给模型」（对应 LoCoMo 约束，见蓝图 §6.5）：
@@ -638,6 +646,8 @@ Phase 4  冲突检测：  所有候选 → LLM → 矛盾 / 过期 / 冲突
 - 超时（configurable timeout）
 - 能力检测失败则禁用该 provider
 - 写 audit log（every call）
+
+> **实现状态（v0.1.0）**：`packages/core/src/extraction.ts` 的提炼是**纯规则信号**——固定 `patterns[]` 正则命中 + 显式指令挖掘 `extractExplicitInstructionCandidates`（含 mint gate），**零 LLM 调用**（完全不调用 `deps.modelProvider`）。本节描述的分批蒸馏（Phase 1–4）与 LLM 提炼为 deferred，依赖 Provider（Ollama）先落地；附录 D 的 extractor 目前仅为「思路」，需补成可照抄的 prompt + 每阶段输出 schema 才能实现。
 
 ---
 

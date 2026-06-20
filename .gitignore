@@ -12,6 +12,11 @@ pnpm-debug.log*
 .octoperson-work/
 .octoperson-work/targets/
 
+# SQLite index artifacts (derived, never committed)
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
 # private planning material — not published
 ChatHistory/
 PROJECT_OVERVIEW.codex.md

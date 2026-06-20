@@ -156,6 +156,9 @@ export function buildVaultModel(
       not_applicable: card.not_applicable,
       carrier_rationale: card.carrier_rationale,
       rationale: card.lifecycle.rationale,
+      // scope.target is free-text rendered via scopeLabel(); scan it too so a
+      // path/secret accidentally landing there triggers the same card downgrade.
+      scope_target: card.scope.target,
       excerpts,
     };
     const findings = findExportLeakage(scanTarget);
@@ -617,7 +620,6 @@ export function renderVaultViewerHtml(model: VaultModel): string {
       return "<li>" + line + "</li>";
     }).join("");
     var conflicts = c.conflictsRaw.map(function (id) {
-      var f = c.conflicts.indexOf(id.replace(/[^a-zA-Z0-9._-]/g, "_").replace(/_+/g, "_")) >= 0;
       var target = id.replace(/[^a-zA-Z0-9._-]/g, "_").replace(/_+/g, "_");
       return "<li>" + (byFile[target] ? '<a data-card="' + esc(target) + '">' + esc(id) + "</a>" : esc(id) + " (not in pack)") + "</li>";
     }).join("");

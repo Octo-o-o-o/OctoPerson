@@ -48,7 +48,8 @@ const patterns: Array<{
   },
   {
     type: "db_uri",
-    regex: /\b(?:postgres|postgresql|mysql|mongodb|redis):\/\/[^\s]+/gi,
+    regex:
+      /\b(?:postgres|postgresql|mysql|mongodb|redis):\/\/[^\s"'`)>\]},]+/gi,
     sensitivity: "secret",
   },
   {
@@ -71,6 +72,23 @@ const sensitivityRank: Record<RedactionResult["sensitivity"], number> = {
   high: 2,
   secret: 3,
 };
+
+// Secret-class patterns reused by the export-side leakage scanner (deepScan)
+// so ingest-time redaction and export-time detection share one source of truth.
+const secretPatterns = patterns.filter(
+  (pattern) => pattern.sensitivity === "secret",
+);
+
+export function detectSecretLeak(value: string): string | null {
+  for (const pattern of secretPatterns) {
+    const probe = new RegExp(
+      pattern.regex.source,
+      pattern.regex.flags.replace("g", ""),
+    );
+    if (probe.test(value)) return pattern.type;
+  }
+  return null;
+}
 
 export function redactText(input: unknown): RedactionResult {
   let text = stringifyContent(input);

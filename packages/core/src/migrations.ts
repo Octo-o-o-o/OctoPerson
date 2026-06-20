@@ -10,12 +10,21 @@ export function migrateWorkflowCard(input: unknown): WorkflowCard {
       typeof lifecycle.created_at === "string"
         ? lifecycle.created_at
         : new Date().toISOString();
+    // The legacy single `confidence` scalar carries no per-factor breakdown.
+    // Spread it across every confidence factor (weights sum to 1.0) so the
+    // migrated confidence_score equals the old value, instead of being diluted
+    // to ~0.29 by zero-filled factors. Impact/risk stay 0 — a migrated card has
+    // no evidence to justify export priority.
+    const legacyConfidence = migrated.confidence;
     migrated.scoring = computeScoring({
-      explicitness: migrated.confidence,
-      repetition: 0,
-      correction: 0,
-      consistency: 1,
-      scope_clarity: 1,
+      explicitness: legacyConfidence,
+      repetition: legacyConfidence,
+      recency: legacyConfidence,
+      cross_project: legacyConfidence,
+      cross_tool: legacyConfidence,
+      correction: legacyConfidence,
+      consistency: legacyConfidence,
+      scope_clarity: legacyConfidence,
       repeat_reduction: 0,
       outcome_rate: 0,
       scope_breadth: 0,

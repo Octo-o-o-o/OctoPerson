@@ -22,5 +22,10 @@
     "commander": "^14.0.2",
     "yaml": "^2.8.2",
     "zod": "^4.1.13"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "better-sqlite3"
+    ]
   }
 }

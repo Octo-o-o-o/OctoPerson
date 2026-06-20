@@ -52,6 +52,10 @@
 | 导出目标 | CLAUDE.md / AGENTS.md / 3–5 个 SKILL.md；marker 区隔离；不碰用户手写内容 |
 | 版本能力（MVP 必备 8 项） | source_snapshot_id / card 版本状态 / export manifest / 行为 diff / 备份 / 回滚 / canary 通道 / 最小 eval |
 
+> **实现状态（v0.1.0）**：`octoperson index` 的 SQLite + FTS5 索引已实现（better-sqlite3 + trigram FTS5，落盘持久化 `index.sqlite`，见 `packages/index/src/localIndex.ts`），不再是待办。
+
+> **实现状态（v0.1.0）**：实际命令面为 `scan / index / distill / review / compile / apply / lint / rollback / eval / report / cold-start / export-vault / status / channel promote / doctor`（见 `packages/cli/src/index.ts`）。本表中的 `octoperson eval replay --split <date>` 在 v0.1.0 落地为顶层 `eval` 命令，**无 `replay` 子命令、无 `--split` 参数**（时间切分回放为 deferred，见 `docs/05_VERSIONING_EVAL.md` §5.1 标注）；另有本表未列的 `lint` / `doctor` / `export-vault` / `status`。
+
 ### OpenClaw 在 Phase 1 的地位
 
 - **Private Dogfood**：OpenClaw adapter 与 Phase 1 并行开发，产出 OpenClaw workspace draft（MEMORY/USER/skills）

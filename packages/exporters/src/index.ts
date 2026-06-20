@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
-import type { WorkflowCard } from "@octoperson/core";
+import type { PrivacyMode, WorkflowCard } from "@octoperson/core";
 import { toExportEvidenceRecord } from "@octoperson/redaction";
 
 export * from "./assetStore.js";
@@ -512,11 +512,13 @@ export function appendVersionedBlock(packId: string, body: string): string {
 export function exportEvidenceLedger(
   cards: WorkflowCard[],
   sourceSnapshotId: string,
+  privacyMode: PrivacyMode = "redacted_snippet",
 ): string {
+  if (privacyMode === "no_evidence_export") return "";
   return cards
     .flatMap((card) =>
       card.evidence.map((evidence) =>
-        toExportEvidenceRecord(evidence, sourceSnapshotId),
+        toExportEvidenceRecord(evidence, sourceSnapshotId, privacyMode),
       ),
     )
     .map((record) => JSON.stringify(record))

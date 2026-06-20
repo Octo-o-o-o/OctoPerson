@@ -251,6 +251,8 @@ CLI 示例：
 octoperson eval replay --split 2026-04-01   # T = 2026-04-01
 ```
 
+> **实现状态（v0.1.0）**：`packages/core/src/eval.ts` 的 `runReplayEval`/`scoreCurrentMetrics` 是按卡片 statement/trigger 关键词的**启发式打分**，加上 shadow 误触发率（`packages/core/src/replayHarness.ts`）；**不做按日期的 train/test 时间切分**。CLI 侧 `eval` 是顶层命令（`packages/cli/src/index.ts`），**无 `replay` 子命令、无 `--split` 参数**。本节描述的「以时间点 T 留出回放」为 deferred——务必注意当前 v0.1.0 实际口径，避免「命令在、语义不在」。
+
 ### 5.2 Baseline 对比组（四组对照）
 
 有效的 eval 必须有基线对照，单纯看绝对数字无意义：

@@ -182,6 +182,8 @@
 1. CLI（clipanion/commander）：`scan/index/distill/review/compile/apply/lint/rollback/eval/report`（`--local`默认、`--host-cli`/`--byok`/`--airgap` opt-in）。
 2. Cold-start：反向导入现有 CLAUDE.md/AGENTS.md/skills（复用 OctoAudit Word→模板导入范式）；问卷生成初始 pack；模板库；shadow 一周后再提炼；低数据封顶置信度。
 
+> **实现状态（v0.1.0）**：已实现命令面为 `scan / index / distill / review / compile / apply / lint / rollback / eval / report / cold-start / export-vault / status / channel promote / doctor`（见 `packages/cli/src/index.ts`）。相对本步清单，多出 `cold-start` / `export-vault` / `status` / `channel promote` / `doctor`；`eval` 为顶层命令（无 `replay` 子命令、无 `--split`）。
+
 **自测/验收**：在真实数据跑通完整 CLI 闭环；在空/低数据账户跑 cold-start 不产高置信结论。
 
 ---

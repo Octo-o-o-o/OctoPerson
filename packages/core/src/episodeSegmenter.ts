@@ -16,7 +16,6 @@ export function segmentEventsIntoEpisodes(
   );
   const episodes: Episode[] = [];
   let current: Event[] = [];
-  let boundaryReason: Episode["boundary_reason"] = "model_inferred";
   for (const event of sorted) {
     if (current.length > 0) {
       const reason = detectBoundary(
@@ -25,15 +24,17 @@ export function segmentEventsIntoEpisodes(
         options.timeGapMs ?? 30 * 60 * 1000,
       );
       if (reason) {
-        episodes.push(buildEpisode(current, boundaryReason, options));
+        // boundary_reason records why THIS episode ended (the cut between
+        // `current` and `event`), so tag the episode we just closed with it.
+        episodes.push(buildEpisode(current, reason, options));
         current = [];
-        boundaryReason = reason;
       }
     }
     current.push(event);
   }
+  // The final episode has no trailing boundary; it ends because input ran out.
   if (current.length > 0)
-    episodes.push(buildEpisode(current, boundaryReason, options));
+    episodes.push(buildEpisode(current, "model_inferred", options));
   return mergeTinyEpisodes(episodes);
 }
 

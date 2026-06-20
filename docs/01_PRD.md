@@ -215,4 +215,6 @@ Scan（授权+筛选范围）
 - **核心审查单位** = Workflow Card（用户面对的单元）
 - **CLI** = `octoperson scan / review / compile / apply / rollback / eval replay`
 
+> **实现状态（v0.1.0）**：实际命令面为 `scan / index / distill / review / compile / apply / lint / rollback / eval / report / cold-start / export-vault / status / channel promote / doctor`（见 `packages/cli/src/index.ts`）。其中 `eval` 是顶层命令、**无 `replay` 子命令、无 `--split` 参数**；另有本节未列的 `lint` / `doctor` / `export-vault`；通道操作走 `channel promote` 子命令。
+
 > 本文档是产品需求的单一事实源；技术细节见 `docs/02_ARCHITECTURE.md`；路线图见 `docs/08_ROADMAP.md`。

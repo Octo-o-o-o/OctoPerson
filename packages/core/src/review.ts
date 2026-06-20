@@ -9,6 +9,7 @@ export type ReviewAction =
   | "accept"
   | "edit"
   | "reject"
+  | "defer"
   | "demote"
   | "convert_to_skill"
   | "mark_sensitive"
@@ -155,6 +156,16 @@ function applyDecisionPreview(
         lifecycle: transition("rejected"),
         recommended_carrier: "none",
         carrier_rationale: "rejected in review",
+        review,
+      };
+    case "defer":
+      // Conflict / uncertain cards park in review_pending for a human instead of a
+      // terminal reject (POST_PUSH §3.2): the card stays alive in the review queue.
+      // Exports are held off until a reviewer resolves the conflict.
+      return {
+        ...card,
+        exports: disableExports(card),
+        lifecycle: transition(from === "draft" ? "review_pending" : from),
         review,
       };
     case "demote":

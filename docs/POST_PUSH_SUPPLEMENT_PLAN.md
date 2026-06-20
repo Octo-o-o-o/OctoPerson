@@ -79,6 +79,8 @@
 - `sensitive_hold` 仅用于 statement 本身敏感、包含 secret、或所有 evidence 都不可安全支持的卡。
 - 冲突不再默认全量 reject/hold；固定模式卡与一次性 instruction 的冲突应标记为 `review_pending`，而不是阻断核心工作流。
 
+> **实现状态（v0.1.0）**：冲突→`review_pending` 已落地（auto-review 的 `defer` 动作，见 `packages/core/src/review.ts` 与 `packages/cli/src/workflow.ts`：冲突卡进 review 队列并暂关导出，等人工解决而非终态 reject）。evidence 降级当前是**二态**：导出投影默认产出 `redacted` / `none`，`summary_only` 仅在 `privacy_mode=local_summary` 时由 `toExportEvidenceRecord` 产生（v0.1.0 无 LLM 摘要生产者，故摘要档只标策略、不带正文）。per-evidence 的 `can_export_excerpt` 基于事件 `sensitivity` 判定，未做"通用低敏 statement + 敏感 evidence 时整卡保留、仅 evidence 降级"的逐条精细化。
+
 ### 3.3 Target Export Eligibility
 
 新增导出资格判断：
@@ -94,6 +96,8 @@
   - research_with_sources
   - truthful_test_reporting
   - file_link_present
+
+> **实现状态（v0.1.0）**：未引入独立的 `eligible_for_target_export` 字段。导出资格由两处分散实现——`packages/core/src/strategy.ts` 的 `routeCarrier`（distill 期按 kind/automation/scope/stability 决定 `exports.*` 布尔）＋ `packages/review-ui` 的 `isTargetExportable`（`isReviewed && exports.claude_md`）。本节列举的 `automation≤L3`、`evidence_strength=source_backed 或固定模式 evidence≥2`、`无 P0 冲突` 等**未作为统一合取 gate**；四类核心卡的优先导出经由 `routeCarrier` 的载体路由达成，效果等价但实现更隐式。后续若要逐字段对齐本节，应新增显式资格判定器并把上述条件收敛为单一 gate。
 
 ### 3.4 Review UI 增强
 

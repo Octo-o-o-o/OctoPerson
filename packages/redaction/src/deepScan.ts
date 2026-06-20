@@ -1,9 +1,11 @@
 import type {
   ExportEvidenceRecord,
   LocalEvidenceRecord,
+  PrivacyMode,
 } from "@octoperson/core";
 import { ExportEvidenceRecordSchema } from "@octoperson/core";
 import {
+  detectSecretLeak,
   hashPath,
   type RedactionHit,
   type RedactionResult,
@@ -17,7 +19,7 @@ export interface DeepScanResult extends RedactionResult {
 
 const envLinePattern = /^\s*[A-Z][A-Z0-9_]{2,}\s*=\s*.{8,}$/gm;
 const privatePathPattern =
-  /(?:\/Users\/[^\s"'`]+|~\/\.(?:claude|codex|openclaw|hermes)[^\s"'`]*|~\/(?:WorkSpace|CompanySpace|Projects|Documents|Desktop|Downloads)\/[^\s"'`]*)/g;
+  /(?:\/Users\/[^\s"'`]+|\/home\/[^\s"'`]+|\/root\/[^\s"'`]+|~\/\.(?:claude|codex|openclaw|hermes)[^\s"'`]*|~\/(?:WorkSpace|CompanySpace|Projects|Documents|Desktop|Downloads)\/[^\s"'`]*)/g;
 
 export function deepScanAndRedactText(input: unknown): DeepScanResult {
   const base = redactText(input);
@@ -70,7 +72,9 @@ export function assertNoExportLeakage(value: unknown): void {
 export function toExportEvidenceRecord(
   local: LocalEvidenceRecord,
   sourceSnapshotId: string,
+  privacyMode: PrivacyMode = "redacted_snippet",
 ): ExportEvidenceRecord {
+  const projected = projectExcerptForExport(local, privacyMode);
   const exported = ExportEvidenceRecordSchema.parse({
     schema_version: local.schema_version,
     evidence_id: local.evidence_id,
@@ -81,18 +85,8 @@ export function toExportEvidenceRecord(
     source_authority: local.source_authority,
     from_correction: local.from_correction,
     cross_project: local.cross_project,
-    exported_excerpt:
-      local.can_export_excerpt &&
-      (local.excerpt_policy === "redacted" ||
-        local.excerpt_policy === "summary_only")
-        ? local.excerpt_redacted
-        : null,
-    excerpt_policy:
-      local.can_export_excerpt && local.excerpt_policy === "summary_only"
-        ? "summary_only"
-        : local.can_export_excerpt && local.excerpt_policy === "redacted"
-          ? "redacted"
-          : "none",
+    exported_excerpt: projected.excerpt,
+    excerpt_policy: projected.policy,
     redaction_version: local.redaction_version,
     path_hash: hashPath(local.raw_pointer.split("#")[0] ?? ""),
     dedupe_hash: local.dedupe_hash,
@@ -101,6 +95,35 @@ export function toExportEvidenceRecord(
   });
   assertNoExportLeakage(exported);
   return exported;
+}
+
+// privacy_mode caps what an evidence record may carry into the export pack, on top of
+// each record's own can_export_excerpt/excerpt_policy (docs/04_SECURITY.md §2):
+//   hash_only / no_evidence_export → only structural hashes, no excerpt text
+//   local_summary                  → withhold the verbatim excerpt, mark summary_only
+//   redacted_snippet (default)     → existing per-record redacted-excerpt behavior
+function projectExcerptForExport(
+  local: LocalEvidenceRecord,
+  privacyMode: PrivacyMode,
+): { excerpt: string | null; policy: "redacted" | "summary_only" | "none" } {
+  if (privacyMode === "hash_only" || privacyMode === "no_evidence_export") {
+    return { excerpt: null, policy: "none" };
+  }
+  if (privacyMode === "local_summary") {
+    // Verbatim redacted excerpts stay local; v0.1.0 has no LLM summary producer, so
+    // the excerpt itself is withheld and only the summary_only policy is exported.
+    return {
+      excerpt: null,
+      policy: local.can_export_excerpt ? "summary_only" : "none",
+    };
+  }
+  if (local.can_export_excerpt && local.excerpt_policy === "summary_only") {
+    return { excerpt: local.excerpt_redacted, policy: "summary_only" };
+  }
+  if (local.can_export_excerpt && local.excerpt_policy === "redacted") {
+    return { excerpt: local.excerpt_redacted, policy: "redacted" };
+  }
+  return { excerpt: null, policy: "none" };
 }
 
 function visit(value: unknown, path: string, findings: LeakageFinding[]): void {
@@ -112,12 +135,9 @@ function visit(value: unknown, path: string, findings: LeakageFinding[]): void {
       )
     )
       findings.push({ path, reason: "private path" });
-    if (
-      /\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}\b|\bsk-ant-[A-Za-z0-9_-]{20,}\b/.test(
-        value,
-      )
-    )
-      findings.push({ path, reason: "secret token" });
+    const secretType = detectSecretLeak(value);
+    if (secretType)
+      findings.push({ path, reason: `secret token (${secretType})` });
     if (/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/.test(value))
       findings.push({ path, reason: "email PII" });
     return;

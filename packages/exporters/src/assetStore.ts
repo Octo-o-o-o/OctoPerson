@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 
 import type {
   ExportEvidenceRecord,
+  PrivacyMode,
   WorkflowCard,
   WorkflowPackManifest,
 } from "@octoperson/core";
@@ -27,12 +28,17 @@ export type ExportCard = Omit<WorkflowCard, "evidence"> & {
 export function toExportCard(
   card: WorkflowCard,
   sourceSnapshotId: string,
+  privacyMode: PrivacyMode = "redacted_snippet",
 ): ExportCard {
   const exported: ExportCard = {
     ...card,
-    evidence: card.evidence.map((evidence) =>
-      toExportEvidenceRecord(evidence, sourceSnapshotId),
-    ),
+    // no_evidence_export: the pack carries the rule body but no evidence at all.
+    evidence:
+      privacyMode === "no_evidence_export"
+        ? []
+        : card.evidence.map((evidence) =>
+            toExportEvidenceRecord(evidence, sourceSnapshotId, privacyMode),
+          ),
   };
   // Fail-closed: refuse to write a pack card if any field still leaks a
   // raw_pointer / plaintext home path / secret / email (catches residue in
@@ -62,6 +68,8 @@ export async function writeWorkflowPackAssets(
   options: AssetStoreWriteOptions,
 ): Promise<AssetStoreWriteResult> {
   const packDir = join(options.rootDir, "packs", options.manifest.pack_id);
+  const privacyMode =
+    options.manifest.permissions?.privacy_mode ?? "redacted_snippet";
   const cardsDir = join(packDir, "workflow-cards");
   const evidenceDir = join(packDir, "evidence");
   await mkdir(cardsDir, { recursive: true });
@@ -84,7 +92,11 @@ export async function writeWorkflowPackAssets(
     stringify(options.manifest),
   );
   for (const card of options.cards) {
-    const exportCard = toExportCard(card, options.sourceSnapshotId);
+    const exportCard = toExportCard(
+      card,
+      options.sourceSnapshotId,
+      privacyMode,
+    );
     await writeFile(
       join(cardsDir, `${safeFileName(card.id)}.json`),
       `${JSON.stringify(exportCard, null, 2)}\n`,
@@ -92,7 +104,7 @@ export async function writeWorkflowPackAssets(
   }
   await writeFile(
     join(evidenceDir, "export-evidence.jsonl"),
-    `${exportEvidenceLedger(options.cards, options.sourceSnapshotId)}\n`,
+    `${exportEvidenceLedger(options.cards, options.sourceSnapshotId, privacyMode)}\n`,
   );
 
   let gitCommitted = false;
@@ -135,11 +147,14 @@ function safeFileName(value: string): string {
 function exportEvidenceLedger(
   cards: WorkflowCard[],
   sourceSnapshotId: string,
+  privacyMode: PrivacyMode = "redacted_snippet",
 ): string {
+  // no_evidence_export: pack contains no evidence ledger at all.
+  if (privacyMode === "no_evidence_export") return "";
   return cards
     .flatMap((card) =>
       card.evidence.map((evidence) =>
-        toExportEvidenceRecord(evidence, sourceSnapshotId),
+        toExportEvidenceRecord(evidence, sourceSnapshotId, privacyMode),
       ),
     )
     .map((record) => JSON.stringify(record))
