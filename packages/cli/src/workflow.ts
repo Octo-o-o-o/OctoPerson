@@ -23,6 +23,7 @@ import {
   type InstallTarget,
   importMarkdownColdStart,
   type MintGateSkip,
+  PrivacyModeSchema,
   promoteManifestTarget,
   runReplaySuite,
   segmentEventsIntoEpisodes,
@@ -261,6 +262,7 @@ function applyAutomaticReviewDecision(card: WorkflowCard): WorkflowCard {
 
 export async function runCompile(
   outDir: string,
+  privacyMode?: string,
 ): Promise<{ cards: number; ok: boolean; manifest: string; assets: string }> {
   const p = paths(outDir);
   const cards = await readJson<WorkflowCard[]>(
@@ -291,6 +293,11 @@ export async function runCompile(
     extractorVersion: cards[0]?.extractor_version ?? "rules-v1",
     reviewerId: "local-user",
     reviewedAt: new Date().toISOString(),
+    // Validate the CLI-provided privacy mode against the enum; omit when absent so the
+    // manifest falls back to its default (exactOptionalPropertyTypes-friendly).
+    ...(privacyMode
+      ? { privacyMode: PrivacyModeSchema.parse(privacyMode) }
+      : {}),
   });
   await writeJson(p.manifest, manifest);
   await writeFileEnsured(join(outDir, "CLAUDE.generated.md"), `${claude}\n`);

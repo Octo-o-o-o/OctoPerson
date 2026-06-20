@@ -1,4 +1,8 @@
-import type { WorkflowCard, WorkflowPackManifest } from "./schemas.js";
+import type {
+  PrivacyMode,
+  WorkflowCard,
+  WorkflowPackManifest,
+} from "./schemas.js";
 
 export type InstallTarget = "claude" | "codex" | "openclaw" | "hermes";
 
@@ -23,6 +27,7 @@ export interface PackManifestOptions {
   extractorVersion: string;
   reviewerId?: string;
   reviewedAt?: string;
+  privacyMode?: PrivacyMode;
 }
 
 export function createWorkflowPackManifest(
@@ -80,7 +85,7 @@ export function createWorkflowPackManifest(
       export_to_cloud: false,
       share_evidence: false,
       allow_host_cli: false,
-      privacy_mode: "redacted_snippet",
+      privacy_mode: options.privacyMode ?? "redacted_snippet",
     },
     install_matrix: initInstallMatrix(cards),
     hook_trust: initHookTrust(cards),

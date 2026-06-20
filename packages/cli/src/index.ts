@@ -87,7 +87,13 @@ program
   .command("compile")
   .description("Lint reviewed cards and write workflow-pack assets")
   .option("--out <dir>", "local work directory", ".octoperson-work")
-  .action(async (options) => print(await runCompile(options.out)));
+  .option(
+    "--privacy-mode <mode>",
+    "evidence privacy mode: redacted_snippet | hash_only | local_summary | no_evidence_export",
+  )
+  .action(async (options) =>
+    print(await runCompile(options.out, options.privacyMode)),
+  );
 
 program
   .command("apply")
@@ -121,7 +127,13 @@ program
   .command("lint")
   .description("Run export linter through compile without applying")
   .option("--out <dir>", "local work directory", ".octoperson-work")
-  .action(async (options) => print(await runCompile(options.out)));
+  .option(
+    "--privacy-mode <mode>",
+    "evidence privacy mode: redacted_snippet | hash_only | local_summary | no_evidence_export",
+  )
+  .action(async (options) =>
+    print(await runCompile(options.out, options.privacyMode)),
+  );
 
 program
   .command("rollback")

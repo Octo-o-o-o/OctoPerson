@@ -96,6 +96,30 @@ describe("Phase 7-10 core governance", () => {
     expect(promoteInstallStatus("canary")).toBe("active");
   });
 
+  it("threads privacy_mode into the pack manifest permissions", () => {
+    const cards = makeCards();
+    const base = {
+      packId: "pack-test",
+      version: "0.1.0",
+      generatedAt: "2026-06-04T00:02:00Z",
+      generator: "octoperson-test",
+      sourceSnapshotId: "snapshot-1",
+      source: "codex" as const,
+      sourcePathHash: "local",
+      extractorVersion: "rules-v1",
+    };
+    // No flag → default redacted_snippet; an explicit CLI mode is carried through.
+    expect(
+      createWorkflowPackManifest(cards, base).permissions?.privacy_mode,
+    ).toBe("redacted_snippet");
+    expect(
+      createWorkflowPackManifest(cards, {
+        ...base,
+        privacyMode: "no_evidence_export",
+      }).permissions?.privacy_mode,
+    ).toBe("no_evidence_export");
+  });
+
   it("records runtime feedback through the single event contract and runs replay metrics", () => {
     const [card] = makeCards();
     if (!card) throw new Error("expected extracted card");
